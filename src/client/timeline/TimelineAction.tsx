@@ -21,12 +21,8 @@ import { toast } from '../ui/toast.tsx'
 import type { createTimelineStore, StarRecord } from './store.ts'
 import { TimelineRoot } from './TimelineRoot.tsx'
 import { QuestionStarAction } from './QuestionStarAction.tsx'
-import { questionListCache } from './questionListCache.ts'
 import type { TimelineItem } from './TimelineBar.tsx'
 import { findQuestionTarget, navigateToQuestion } from './navigation.ts'
-
-/** 缓存写回防抖窗口（ms）：会话加载期间 live 清单持续变化，稳定后再写。 */
-const CACHE_SAVE_DEBOUNCE_MS = 1000
 
 /** 完整 props：会话头部动作槽位运行时 + 声明的 store + 词典。 */
 export type TimelineActionProps =
@@ -148,32 +144,6 @@ export function TimelineAction({ sessionId, useChat, useSession, useStore, actio
   const scopeAnchor = useRef<HTMLSpanElement>(null)
   const scope = useConversationDOM(scopeAnchor)
   const navigateToItem = useQuestionNavigation(sessionId, scopeAnchor, scope !== null, loadSavedQuestion, t)
-
-  // 问题清单缓存兜底：会话未加载（live 清单为空）时用缓存秒出整份清单；
-  // live 一非空立即切回 live。跳转仍按需加载真实会话（navigateToItem →
-  // loadSavedQuestion），缓存只做显示兜底，不替代会话加载。
-  const cacheEntry = useSyncExternalStore(questionListCache.subscribe, () => questionListCache.get(sessionId))
-  const effectiveItems = items.length > 0 ? items : cacheEntry?.items ?? []
-
-  // 缓存写回：live 清单非空时防抖写入本地并同步服务端（其它设备可秒出）；
-  // 卸载或切换会话时把最后快照立即写入，避免丢最后一次更新。
-  const pendingSave = useRef<{ sessionId: string; items: TimelineItem[] } | null>(null)
-  const flushSave = useCallback(() => {
-    const pending = pendingSave.current
-    if (pending === null) return
-    pendingSave.current = null
-    questionListCache.save(pending.sessionId, pending.items)
-  }, [])
-  useEffect(() => {
-    if (items.length === 0) return
-    // 切换会话：先冲掉上一会话的待保存快照，再登记本会话的。
-    if (pendingSave.current !== null && pendingSave.current.sessionId !== sessionId) flushSave()
-    pendingSave.current = { sessionId, items }
-    const timer = setTimeout(flushSave, CACHE_SAVE_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [items, sessionId, flushSave])
-  useEffect(() => () => { flushSave() }, [flushSave])
-
   const settings = useSyncExternalStore(settingsStore.subscribe, () => settingsStore.get())
   const remindersEnabled = settings.timelineEnabled && (settings.aiCompleteToastEnabled || settings.aiCompleteSoundEnabled)
   useTurnCompletions({ completionEvents, completionChat }, remindersEnabled, scopeAnchor, () => {
@@ -233,7 +203,7 @@ export function TimelineAction({ sessionId, useChat, useSession, useStore, actio
               key={sessionId}
               scope={scope}
               navigateToItem={navigateToItem}
-              items={effectiveItems}
+              items={items}
               starred={starred}
               pinned={pinned}
               running={running}

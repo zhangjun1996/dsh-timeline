@@ -1,6 +1,5 @@
 /**
- * dsh-timeline，Node 半：为五类用户数据（收藏 / 图钉 / 闪记正文 / 提示词库 /
- * 问题清单缓存）
+ * dsh-timeline，Node 半：为四类用户数据（收藏 / 图钉 / 闪记正文 / 提示词库）
  * 注册服务端共享同步路由 /dsh-timeline/sync，多客户端经同源 fetch（带登录
  * cookie 过默认鉴权）共享同一份服务器数据。
  * - 落盘：<homedir>/.dsh/state/dsh-timeline-sync/<key>.json，每键一个文件，
@@ -26,7 +25,7 @@ export const name = 'dsh-timeline'
 export const inject = ['webServer']
 
 /** 同步键白名单：与浏览器半 src/client/shared/serverSync.ts 的 SYNC_KEYS 一致。 */
-const SYNC_KEYS = ['starred', 'pins', 'notepad.notes', 'prompts', 'questionLists'] as const
+const SYNC_KEYS = ['starred', 'pins', 'notepad.notes', 'prompts'] as const
 
 /** 同步键。 */
 type SyncKey = (typeof SYNC_KEYS)[number]

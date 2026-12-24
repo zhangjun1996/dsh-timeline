@@ -1,8 +1,7 @@
 /**
- * 服务端共享同步：五类用户数据（收藏 dsh.timeline.starred、图钉
+ * 服务端共享同步：四类用户数据（收藏 dsh.timeline.starred、图钉
  * dsh.timeline.pins、闪记正文 dsh.timeline.notepad.notes、提示词库
- * dsh.timeline.prompts、问题清单缓存 dsh.timeline.qlcache）经宿主路由
- * /dsh-timeline/sync 在多客户端间共享。
+ * dsh.timeline.prompts）经宿主路由 /dsh-timeline/sync 在多客户端间共享。
  * 同源 fetch 带登录 cookie 过默认鉴权（与 dsh-better-sidebar 宿主路由同款）。
  *
  * 任何失败（旧版 DSH 无路由 404、hub 未重启、网络断开）一律静默降级为纯
@@ -12,7 +11,7 @@
  * - push(key, data)：save() 路径调用，防抖 300ms 后 PUT（乐观锁 version）；
  *   409 时取服务端当前记录合并重试一次（整份覆盖、后写赢）；
  * - pull(key)：GET 当前 {version, updatedAt, data}；
- * - bootstrapServerSync(ctx)：客户端插件 apply 时调一次——五键引导对账
+ * - bootstrapServerSync(ctx)：客户端插件 apply 时调一次——四键引导对账
  *   （服务端有而本地无 → 采用；两边都有 → 比 updatedAt，后写赢），并启动
  *   轮询（每 10s + visibilitychange 回前台）；服务端有更新 → applyExternal
  *   采用（写 store + localStorage + bus 广播刷 UI），采用时作废挂起推送防回环。
@@ -24,10 +23,10 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 
 /** 同步键白名单（与宿主半 src/index.ts 的 SYNC_KEYS 一致）。 */
-export type SyncKey = 'starred' | 'pins' | 'notepad.notes' | 'prompts' | 'questionLists'
+export type SyncKey = 'starred' | 'pins' | 'notepad.notes' | 'prompts'
 
 /** 全部同步键。 */
-export const SYNC_KEYS: readonly SyncKey[] = ['starred', 'pins', 'notepad.notes', 'prompts', 'questionLists']
+export const SYNC_KEYS: readonly SyncKey[] = ['starred', 'pins', 'notepad.notes', 'prompts']
 
 const SYNC_ROUTE = '/dsh-timeline/sync'
 /** 推送防抖窗口。 */
