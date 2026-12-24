@@ -88,14 +88,16 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
     /** 当前被观察的 composer 元素：相位切换或首次找到后变化时才重新 observe。 */
     let observedComposer: Element | null = null
     /**
-     * 找输入区节点：面板顶部可能存在占位/空壳节点，逐个候选量 rect 后取
-     * 顶边最靠下（最贴近视口底）的那个，避免把底边量到屏幕顶导致轴条塌缩。
+     * 找输入区节点：只认视口下半区的候选（上半区的占位/空壳不算），再取其中
+     * 顶边最靠上的一个＝输入框外沿；输入框下方的工具排顶边更低，不能选它，
+     * 否则轴条底边会沉到输入框里面。
      */
     const findComposer = (): Element | null => {
       const panel = scroll.closest('[data-phase]')
       const clientHeight = document.documentElement.clientHeight
+      const floor = clientHeight * 0.4
       let best: Element | null = null
-      let bestTop = -1
+      let bestTop = Number.POSITIVE_INFINITY
       for (const scopeRoot of [panel, document] as const) {
         if (scopeRoot === null) continue
         for (const el of scopeRoot.querySelectorAll(
@@ -104,8 +106,8 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
           if (!el.isConnected) continue
           const rect = el.getBoundingClientRect()
           if (rect.height <= 0 || rect.width <= 0) continue
-          if (rect.top < 0 || rect.top >= clientHeight) continue
-          if (rect.top > bestTop) {
+          if (rect.top < floor || rect.top >= clientHeight) continue
+          if (rect.top < bestTop) {
             bestTop = rect.top
             best = el
           }
