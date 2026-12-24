@@ -1,7 +1,7 @@
 /** Conversation entry points and the shared in-page selection flow. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { dropdown, type DropdownItem } from '../ui/dropdown.tsx'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatNodeStore } from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -148,7 +148,6 @@ export function AssistantExportActions({ sessionId, messageId, useChat, t }:
   const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.get)
   const request = useSyncExternalStore(requests.subscribe, getRequest)
   const disabled = request?.sessionId === sessionId
-  const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const question = useChat(s => findQuestionForReply(s.order, s.nodes, messageId), sameQuestion)
   const starredState = useSyncExternalStore(starredStore.subscribe, starredStore.getState)
@@ -160,25 +159,24 @@ export function AssistantExportActions({ sessionId, messageId, useChat, t }:
   const screenshotVisible = settings.messageScreenshotEnabled
   if (!starVisible && !exportVisible && !screenshotVisible) return null
 
-  const items: MenuEntry[] = []
+  const items: DropdownItem[] = []
   if (starVisible) {
     items.push({
-      id: 'star',
       label: questionStarred ? t('starred.unstar') : t('starred.starQuestion'),
       icon: <StarGlyph filled={questionStarred} />,
       disabled: question === null || disabled,
+      onClick: () => { selectItem('star') },
     })
-    items.push({ type: 'separator', id: 'reply-star-separator' })
+    items.push({ type: 'divider' })
   }
   if (exportVisible) {
-    items.push({ id: 'export', label: t('export.label'), icon: <ActionIcon kind="export" />, disabled })
+    items.push({ label: t('export.label'), icon: <ActionIcon kind="export" />, disabled, onClick: () => { selectItem('export') } })
   }
   if (screenshotVisible) {
-    items.push({ id: 'screenshot', label: t('export.screenshotAction'), icon: <ActionIcon kind="screenshot" />, disabled })
+    items.push({ label: t('export.screenshotAction'), icon: <ActionIcon kind="screenshot" />, disabled, onClick: () => { selectItem('screenshot') } })
   }
 
   const selectItem = (id: string): void => {
-    setOpen(false)
     triggerRef.current?.focus({ preventScroll: true })
     if (id === 'star') {
       if (question === null) return
@@ -213,30 +211,21 @@ export function AssistantExportActions({ sessionId, messageId, useChat, t }:
   }
 
   return (
-    <Menu
-      open={open}
-      anchor={(
-        <button
-          ref={triggerRef}
-          type="button"
-          className={css.replyEntry}
-          disabled={disabled}
-          aria-label={t('reply.more')}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => { setOpen(value => !value) }}
-        >
-          <DotsIcon />
-        </button>
-      )}
-      items={open ? items : []}
-      selectedIds={open && questionStarred ? ['star'] : []}
-      onSelect={selectItem}
-      onClose={() => { setOpen(false) }}
-      portal
-      autoFocus
-      dense
-    />
+    <button
+      ref={triggerRef}
+      type="button"
+      className={css.replyEntry}
+      disabled={disabled}
+      aria-label={t('reply.more')}
+      aria-haspopup="menu"
+      onClick={(event) => {
+        // 自带 JS 定位下拉：宿主 Menu 的 CSS anchor 定位在 Firefox 不完整，
+        // 弹层不显示（窗口重排后才出来），Chrome 正常所以此前没暴露。
+        dropdown.show({ trigger: event.currentTarget, items, position: 'bottom-left' })
+      }}
+    >
+      <DotsIcon />
+    </button>
   )
 }
 

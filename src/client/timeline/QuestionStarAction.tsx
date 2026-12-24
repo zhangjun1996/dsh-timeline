@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
-import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useRef } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from '../locales.ts'
 import { starEditModal } from './StarModal.tsx'
 import { DEFAULT_FOLDER_ID } from '../starred/storage.ts'
+import { dropdown, type DropdownItem } from '../ui/dropdown.tsx'
 import type { TimelineItem } from './TimelineBar.tsx'
 import type { StarRecord } from './store.ts'
 import css from './timeline.module.css'
@@ -18,12 +18,10 @@ interface QuestionStarActionProps {
 
 /** Entry for saving a question while the timeline is turned off. */
 export function QuestionStarAction({ items, starred, onStar, onUnstar, t }: QuestionStarActionProps) {
-  const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const label = t('starred.starQuestion')
 
   const selectQuestion = (key: string): void => {
-    setOpen(false)
     const item = items.find(entry => entry.key === key)
     if (item === undefined) return
     trigger.current?.focus({ preventScroll: true })
@@ -38,22 +36,26 @@ export function QuestionStarAction({ items, starred, onStar, onUnstar, t }: Ques
     })
   }
 
+  const menuItems: DropdownItem[] = items.map(item => ({
+    label: item.title,
+    icon: Object.hasOwn(starred, item.key)
+      ? <span style={{ color: 'rgb(255, 125, 3)' }}>★</span>
+      : undefined,
+    onClick: () => { selectQuestion(item.key) },
+  }))
+
   return (
-    <Menu
-      open={open}
-      anchor={(
-        <button ref={trigger} type="button" className={css.headerBtn}
-          aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
-          {label}
-        </button>
-      )}
-      items={open ? items.map(item => ({ id: item.key, label: <span title={item.title}>{item.title}</span> })) : []}
-      selectedIds={open ? items.filter(item => Object.hasOwn(starred, item.key)).map(item => item.key) : []}
-      onSelect={selectQuestion}
-      onClose={() => { setOpen(false) }}
-      portal
-      autoFocus
-      dense
-    />
+    <button
+      ref={trigger}
+      type="button"
+      className={css.headerBtn}
+      aria-haspopup="menu"
+      onClick={(event) => {
+        // 同回复下拉：宿主 Menu 的 CSS anchor 定位在 Firefox 不完整，改用自带 JS 定位下拉。
+        dropdown.show({ trigger: event.currentTarget, items: menuItems, position: 'bottom-left' })
+      }}
+    >
+      {label}
+    </button>
   )
 }
