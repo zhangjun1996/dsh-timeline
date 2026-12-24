@@ -13,7 +13,7 @@ import type { NS } from '../locales.ts'
 import { Bus } from '../ui/bus.ts'
 import { tooltip } from '../ui/tooltip.tsx'
 import { popconfirm } from '../ui/popconfirm.tsx'
-import { noteStarKey, starredStore } from '../starred/storage.ts'
+import { DEFAULT_FOLDER_ID, noteStarKey, starredStore } from '../starred/storage.ts'
 import { starEditModal } from '../timeline/StarModal.tsx'
 import {
   DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH,
@@ -451,7 +451,7 @@ export function NotepadHost({ dark, t }: NotepadHostProps) {
     const result = await starEditModal.show({
       title: t('starred.starChat'),
       defaultValue: defaultTitle,
-      defaultFolderId: existing?.folderId ?? null,
+      defaultFolderId: existing?.folderId ?? DEFAULT_FOLDER_ID,
     })
     const cur = uiRef.current
     if (result === null) {

@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { NS } from '../locales.ts'
 import { Bus } from '../ui/bus.ts'
 import { detectDarkTheme, observeTheme } from '../shared/theme.ts'
+import { DEFAULT_FOLDER_ID, starredUiStore } from './storage.ts'
 import { StarredView } from './StarredView.tsx'
 import css from './starred.module.css'
 
@@ -36,6 +37,10 @@ export function StarredPanelModalHost({ useSessions, openSession, t }: StarredPa
   const open = useSyncExternalStore(openBus.subscribe, () => openBus.get())
   const [dark, setDark] = useState(() => detectDarkTheme())
   useEffect(() => observeTheme(() => { setDark(detectDarkTheme()) }), [])
+  // 打开时把默认收藏夹展开，用户一进来就能看见收藏去向。
+  useEffect(() => {
+    if (open) starredUiStore.setFolderState(DEFAULT_FOLDER_ID, true)
+  }, [open])
   if (!open) return null
   return (
     <div

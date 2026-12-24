@@ -3,6 +3,7 @@ import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from '../locales.ts'
 import { starEditModal } from './StarModal.tsx'
+import { DEFAULT_FOLDER_ID } from '../starred/storage.ts'
 import type { TimelineItem } from './TimelineBar.tsx'
 import type { StarRecord } from './store.ts'
 import css from './timeline.module.css'
@@ -30,7 +31,7 @@ export function QuestionStarAction({ items, starred, onStar, onUnstar, t }: Ques
       onUnstar(item)
       return
     }
-    void starEditModal.show({ title: label, defaultValue: item.title, defaultFolderId: null }).then(result => {
+    void starEditModal.show({ title: label, defaultValue: item.title, defaultFolderId: DEFAULT_FOLDER_ID }).then(result => {
       if (trigger.current === null) return
       if (result !== null) onStar(item, result.value, result.folderId)
       trigger.current.focus({ preventScroll: true })

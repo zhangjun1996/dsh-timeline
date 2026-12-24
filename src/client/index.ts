@@ -21,7 +21,7 @@ import { bindStorageSync } from './shared/storageSync.ts'
 import { bindUpdateCheck } from './shared/updateCheck.ts'
 import { loadChatHistory, type ChatHistory } from './shared/history.ts'
 import { settingsStore } from './shared/settings.ts'
-import { pendingNavigateStore } from './starred/storage.ts'
+import { pendingNavigateStore, starredStore } from './starred/storage.ts'
 import { createTimelineStore } from './timeline/store.ts'
 import { TimelineAction } from './timeline/TimelineAction.tsx'
 import { StarredPanel } from './starred/StarredPanel.tsx'
@@ -91,6 +91,8 @@ export function apply(ctx: ClientContext): void {
   bindUpdateCheck(ctx)
   ctx.effect(() => () => { pendingNavigateStore.set(null) }, 'dsh-timeline: navigation cleanup')
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-timeline: dictionaries')
+  // 默认收藏夹：缺失时补建；各收藏流（收藏对话/收藏提问/收藏回答等）默认选中它。
+  starredStore.ensureDefaultFolder(ctx.locale.bind(NS)('starred.defaultFolder'))
   ctx.slots.inject(
     'conversation.session.header.actions',
     () => ctx.slots.register({

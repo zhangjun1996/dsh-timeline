@@ -16,7 +16,7 @@ import { settingsStore } from '../shared/settings.ts'
 import { toast } from '../ui/toast.tsx'
 import { starEditModal } from '../timeline/StarModal.tsx'
 import { starredPanel } from './StarredPanelModal.tsx'
-import { sessionStarKey, starredStore } from './storage.ts'
+import { DEFAULT_FOLDER_ID, sessionStarKey, starredStore } from './storage.ts'
 
 /** 注入面（activate 时由 ctx 提供）。 */
 export interface SessionActionsMenuInject {
@@ -62,7 +62,7 @@ export function SessionActionsMenu({ onDismiss, useSessions, exportConversation,
     void starEditModal.show({
       title: t('starred.starChat'),
       defaultValue: title,
-      defaultFolderId: null,
+      defaultFolderId: DEFAULT_FOLDER_ID,
     }).then((result) => {
       if (result === null) return
       starredStore.addStar({

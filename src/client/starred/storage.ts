@@ -63,6 +63,9 @@ export interface FolderNode extends Folder {
   readonly items: readonly StarItem[]
 }
 
+/** 默认收藏夹 id：保证存在；各收藏流默认选中它（用户可改）。 */
+export const DEFAULT_FOLDER_ID = 'dsh-timeline-default-folder'
+
 /** 收藏树。 */
 export interface StarredTreeData {
   readonly folders: readonly FolderNode[]
@@ -195,6 +198,26 @@ export const starredStore = {
     }
     save({ ...state, folders: [...state.folders, folder] })
     return folder
+  },
+
+  /** 确保默认收藏夹存在（缺失时补建，排最前）；名称由调用方按词典传入。 */
+  ensureDefaultFolder(name: string): void {
+    const state = bus.get()
+    if (state.folders.some(f => f.id === DEFAULT_FOLDER_ID)) return
+    save({
+      ...state,
+      folders: [
+        ...state.folders,
+        {
+          id: DEFAULT_FOLDER_ID,
+          name,
+          icon: '',
+          parentId: null,
+          createdAt: Date.now(),
+          order: 0,
+        },
+      ],
+    })
   },
 
   updateFolder(folderId: string, newName: string, newIcon?: string): void {

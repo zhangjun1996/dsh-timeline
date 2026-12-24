@@ -15,7 +15,7 @@ import { toast } from '../ui/toast.tsx'
 import { tooltip } from '../ui/tooltip.tsx'
 import { SettingsIcon } from '../ui/SettingsIcon.tsx'
 import { DotsIcon } from '../starred/icons.tsx'
-import { nodeStarKey, starredStore } from '../starred/storage.ts'
+import { DEFAULT_FOLDER_ID, nodeStarKey, starredStore } from '../starred/storage.ts'
 import { starEditModal } from '../timeline/StarModal.tsx'
 import { Bus } from '../ui/bus.ts'
 import {
@@ -190,7 +190,7 @@ export function AssistantExportActions({ sessionId, messageId, useChat, t }:
       void starEditModal.show({
         title: t('starred.starQuestion'),
         defaultValue: question.title !== '' ? question.title : t('placeholder.attachment'),
-        defaultFolderId: null,
+        defaultFolderId: DEFAULT_FOLDER_ID,
       }).then((result) => {
         if (result === null) return
         starredStore.addStar({

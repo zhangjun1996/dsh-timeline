@@ -8,7 +8,7 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from '../locales.ts'
 import { toast } from '../ui/toast.tsx'
 import { starEditModal } from '../timeline/StarModal.tsx'
-import { sessionStarKey, starredStore } from './storage.ts'
+import { DEFAULT_FOLDER_ID, sessionStarKey, starredStore } from './storage.ts'
 import {
   WORKSPACES_SLOT, resolveSessionFromRow, type SessionTitleRow,
 } from './sessionRowDom.ts'
@@ -106,7 +106,7 @@ function injectMenuItem(
       void starEditModal.show({
         title: t('starred.starChat'),
         defaultValue: title,
-        defaultFolderId: null,
+        defaultFolderId: DEFAULT_FOLDER_ID,
       }).then((result) => {
         if (result === null) return
         starredStore.addStar({

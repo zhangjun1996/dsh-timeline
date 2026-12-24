@@ -45,7 +45,13 @@ export function StarModal({ title, defaultValue, defaultFolderId, onConfirm, onC
   const inputRef = useRef<HTMLInputElement>(null)
   const selectorRef = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
-  const [folderId, setFolderId] = useState<string | null>(defaultFolderId ?? null)
+  // 默认收藏夹若已被删（ensure 会在下次加载补建），本次弹窗回退不选。
+  const [folderId, setFolderId] = useState<string | null>(() => (
+    defaultFolderId !== undefined && defaultFolderId !== null
+      && starredStore.getFolderPath(defaultFolderId) !== undefined
+      ? defaultFolderId
+      : null
+  ))
   const [folderPath, setFolderPath] = useState<string>(() => (
     defaultFolderId !== undefined && defaultFolderId !== null
       ? starredStore.getFolderPath(defaultFolderId)
