@@ -64,7 +64,9 @@
    时间轴 portal 在 body 下，超过 20 会盖住设置面板等全部插件浮层。 ==== */
 .wrapper {
   position: fixed;
-  top: 120px;
+  /* 顶边由 TimelineRoot 测得消息滚动容器顶边写入 --tl-rail-top（整列贴到
+     标签排正下方）；测量前退回 120px 默认值。 */
+  top: var(--tl-rail-top, 120px);
   /* 底边由 TimelineRoot 测得输入区（composer）顶边到视口底边的距离写入
      --tl-rail-bottom（原始像素，间距在此加 12px），整列被夹在标题与输入区
      之间，不再侵入输入区；测量前退回 120px 默认值。 */

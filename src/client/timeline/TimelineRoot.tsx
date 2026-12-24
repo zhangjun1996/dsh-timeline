@@ -144,6 +144,11 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
         railBottom = Math.min(railBottom, Math.max(0, document.documentElement.clientHeight - 332))
         root.style.setProperty('--tl-rail-bottom', `${railBottom}px`)
       }
+      // 轴条列顶边：贴消息滚动容器顶边（天然在视图标签排正下方）加 8px，
+      // 整列上移到不遮标签排的最高位；测量前退回 CSS 默认 120px。
+      if (rect.top > 0 && rect.top < document.documentElement.clientHeight) {
+        root.style.setProperty('--tl-rail-top', `${rect.top + 8}px`)
+      }
       if (width === 0) return
       const inset = Math.max(0, document.documentElement.clientWidth - right)
       root.style.setProperty('--tl-conversation-inset', `${inset}px`)
@@ -157,6 +162,7 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
       window.removeEventListener('resize', updateInset)
       root.style.removeProperty('--tl-conversation-inset')
       root.style.removeProperty('--tl-rail-bottom')
+      root.style.removeProperty('--tl-rail-top')
     }
   }, [scope.scroll])
 
