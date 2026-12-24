@@ -275,6 +275,16 @@ function pollAll(): void {
 }
 
 /**
+ * 立即拉取指定键并走与轮询相同的对账路径（pollKey）：本地有未推改动 → 重推；
+ * 服务端有较已知更新且本地无在飞推送/写入 → 采用服务端（applyExternal 写
+ * localStorage + bus 广播刷 UI）。任何失败（旧宿主无路由 404、断网）静默降级，
+ * Promise 不会 reject，便于调用方 `void pullNow(...)` 即发即忘或 await。
+ */
+export async function pullNow(keys: readonly SyncKey[]): Promise<void> {
+  await Promise.all(keys.map(key => pollKey(key)))
+}
+
+/**
  * 启动服务端共享同步：引导四键对账 + 启动轮询（每 10s + 回前台）。
  * 在客户端插件 apply 里调一次；ctx.effect 保证卸载时清理定时器与监听。
  */

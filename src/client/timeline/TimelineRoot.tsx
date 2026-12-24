@@ -1,14 +1,15 @@
 /**
  * 时间轴根容器：还原原扩展的 wrapper 布局（fixed 右侧，顶部问题列表按钮 +
- * 轴条），以及三项全局交互——右缘折叠按钮（hover 时浮现）、问题列表与
- * 轴条互斥切换、上下方向键导航到上/下一个提问。
+ * 轴条），以及三项全局交互——右缘常驻折叠按钮（手动点击收起/展开）、
+ * 问题列表与轴条互斥切换、上下方向键导航到上/下一个提问。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from '../locales.ts'
-import { findMessageElement, type ConversationDOM } from '../shared/conversationDom.ts'
+import type { ConversationDOM } from '../shared/conversationDom.ts'
 import { detectDarkTheme, observeTheme } from '../shared/theme.ts'
 import { settingsStore } from '../shared/settings.ts'
+import { pullNow } from '../shared/serverSync.ts'
 import { tooltip } from '../ui/tooltip.tsx'
 import { ACTIVE_COLOR_PALETTE, paletteEntryToCss } from '../shared/palette.ts'
 import { removeAiCompleteAnchor, stopAiCompleteSound } from '../shared/aiCompleteReminder.ts'
@@ -62,11 +63,6 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
   const [dark, setDark] = useState(() => detectDarkTheme())
   const [listOpen, setListOpen] = useState(false)
   const [activeKey, setActiveKey] = useState<string | null>(null)
-  const [toggleVisible, setToggleVisible] = useState(false)
-  /** 折叠按钮 3s 自动隐藏定时器（原 _autoHideTimer）。 */
-  const autoHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const btnHoveredRef = useRef(false)
-  const wrapperHoveredRef = useRef(false)
   /** 待收藏节点（非空时显示收藏弹窗，对应原版 starInputModal.show）。 */
   const [starTarget, setStarTarget] = useState<TimelineItem | null>(null)
   const itemsRef = useRef(items)
@@ -169,20 +165,16 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
   // 主题跟随宿主（原版 syncDarkModeClass 的等价物）。
   useEffect(() => observeTheme(() => { setDark(detectDarkTheme()) }), [])
 
-  // 点外部自动折叠：展开状态下按在根节点（轴条、≡ 问题列表与闪记按钮、收藏弹窗、
-  // 右缘折叠箭头都在其内）与悬浮气泡之外时收起，避免打字或浏览别处时轴条常驻。
+  // 打开问题列表或展开时间轴时立即拉取收藏/图钉的最新数据（多客户端同步：
+  // 每次打开都先对齐服务端，采用后 bus 广播自动刷新列表；失败静默降级）。
+  const syncTriggerRef = useRef({ listOpen, collapsed })
   useEffect(() => {
-    if (collapsed) return
-    const onPointerDown = (event: PointerEvent): void => {
-      const target = event.target
-      if (!(target instanceof Element)) return
-      if (rootRef.current?.contains(target)) return
-      if (target.closest('[role="tooltip"]') !== null) return
-      onSetCollapsed(true)
+    const prev = syncTriggerRef.current
+    syncTriggerRef.current = { listOpen, collapsed }
+    if ((listOpen && !prev.listOpen) || (!collapsed && prev.collapsed)) {
+      void pullNow(['starred', 'pins'])
     }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => { document.removeEventListener('pointerdown', onPointerDown) }
-  }, [collapsed, onSetCollapsed])
+  }, [listOpen, collapsed])
 
   const scrollToItem = useCallback((key: string) => {
     // Let repeated arrow presses address the intended item as the scroll runs.
@@ -236,74 +228,19 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
     return () => { document.removeEventListener('keydown', onKeyDown) }
   }, [scrollToItem])
 
-  // ==== 折叠按钮显隐（移植原 setupToggleButtonHover）====
+  // ==== 折叠按钮（常驻右缘，手动点击收起/展开）====
 
-  /** 仅当消息右缘距会话区右边 < 200px 时才在 hover 时显示收起按钮。 */
-  const shouldShowCollapse = useCallback((): boolean => {
-    const first = itemsRef.current[0]
-    if (first === undefined) return true
-    const el = findMessageElement(scope.flow, first.key)
-    if (el === null) return true
-    const rect = el.getBoundingClientRect()
-    if (rect.width === 0) return true
-    return scope.scroll.getBoundingClientRect().right - rect.right < 200
-  }, [scope.flow, scope.scroll])
-
-  const clearAutoHide = useCallback(() => {
-    if (autoHideTimerRef.current !== null) {
-      clearTimeout(autoHideTimerRef.current)
-      autoHideTimerRef.current = null
-    }
-  }, [])
-
-  /** 3s 后自动隐藏（若鼠标不在按钮上，原 _autoHideTimer）。 */
-  const startAutoHide = useCallback(() => {
-    clearAutoHide()
-    autoHideTimerRef.current = setTimeout(() => {
-      autoHideTimerRef.current = null
-      if (!btnHoveredRef.current) setToggleVisible(false)
-    }, 3000)
-  }, [clearAutoHide])
-
-  useEffect(() => clearAutoHide, [clearAutoHide])
-
-  const onWrapperEnter = useCallback(() => {
-    wrapperHoveredRef.current = true
-    if (!collapsed && shouldShowCollapse()) {
-      clearAutoHide()
-      setToggleVisible(true)
-      startAutoHide()
-    }
-  }, [collapsed, shouldShowCollapse, clearAutoHide, startAutoHide])
-
-  const onWrapperLeave = useCallback(() => {
-    wrapperHoveredRef.current = false
-    // 延迟 50ms，避免鼠标移向按钮时闪烁（原 mouseleave 分支）。
-    setTimeout(() => {
-      if (!btnHoveredRef.current) setToggleVisible(false)
-    }, 50)
-  }, [])
-
+  // 折叠按钮常驻可见（不再 hover 浮现、不自动隐藏），仅保留悬浮提示。
   const onToggleBtnEnter = useCallback((el: HTMLElement) => {
-    btnHoveredRef.current = true
-    clearAutoHide()
     tooltip.show(
       'timeline-toggle',
       el,
       collapsed ? t('collapse.expand') : t('collapse.collapse'),
       { placement: 'left', showDelay: 200 },
     )
-  }, [collapsed, clearAutoHide, t])
+  }, [collapsed, t])
 
-  const onToggleBtnLeave = useCallback(() => {
-    btnHoveredRef.current = false
-    tooltip.hide()
-    if (wrapperHoveredRef.current) {
-      startAutoHide()
-    } else {
-      setToggleVisible(false)
-    }
-  }, [startAutoHide])
+  const onToggleBtnLeave = useCallback(() => { tooltip.hide() }, [])
 
   // 时间轴收起时关闭闪记面板（原 timeline-manager 折叠分支行为）。
   useEffect(() => {
@@ -337,8 +274,6 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
         className={collapsed ? `${css.wrapper} ${css.wrapperCollapsed}` : css.wrapper}
         data-dsh-tl-wrapper
         data-dsh-tl-rail-visible={!collapsed && !listOpen ? '' : undefined}
-        onPointerEnter={onWrapperEnter}
-        onPointerLeave={onWrapperLeave}
       >
         {listOpen
           ? (
@@ -402,11 +337,7 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
         : null}
       <button
         type="button"
-        className={[
-          css.toggleBtn,
-          collapsed ? css.toggleBtnCollapsed : '',
-          toggleVisible ? css.toggleBtnVisible : '',
-        ].filter(Boolean).join(' ')}
+        className={css.toggleBtn}
         aria-label={collapsed ? t('collapse.expand') : t('collapse.collapse')}
         onPointerEnter={(e) => { onToggleBtnEnter(e.currentTarget) }}
         onPointerLeave={onToggleBtnLeave}

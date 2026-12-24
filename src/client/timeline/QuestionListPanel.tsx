@@ -2,9 +2,9 @@
  * 问题列表面板：还原原扩展 QuestionListPopup——与轴条互斥显示、
  * Q 序号 + 单行省略、当前激活行高亮并随滚动联动居中、行内图钉/收藏按钮
  * （hover 行浮现）、header 设置齿轮、文本溢出时富内容 tooltip（时间 + 全文）、
- * 点击行跳转、点击面板外关闭。
+ * 点击行跳转、点击面板外关闭；顶部筛选行（全部／已收藏／已标记）本地过滤列表。
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from '../locales.ts'
 import { tooltip } from '../ui/tooltip.tsx'
@@ -28,6 +28,16 @@ export interface QuestionListPanelProps {
   readonly t: TranslateNS<typeof NS>
 }
 
+/** 问题列表筛选：全部 / 已收藏 / 已标记（本地过滤，不持久化）。 */
+type ListFilter = 'all' | 'starred' | 'pinned'
+
+/** 该提问是否命中当前筛选（starred 已按会话过滤、以节点 key 为键；pinned 同理）。 */
+function matchesFilter(item: TimelineItem, filter: ListFilter, starred: Record<string, unknown>, pinned: ReadonlySet<string>): boolean {
+  if (filter === 'all') return true
+  if (filter === 'starred') return starred[item.key] !== undefined
+  return pinned.has(item.key)
+}
+
 /**
  * 问题列表面板。
  * @param props - 节点、收藏集、激活态与回调。
@@ -36,6 +46,7 @@ export interface QuestionListPanelProps {
 export function QuestionListPanel({ items, starred, pinned, activeKey, onJump, onToggleStar, onTogglePin, onClose, t }: QuestionListPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const [filter, setFilter] = useState<ListFilter>('all')
 
   // 点击面板外关闭（切换按钮自行 stopPropagation，见 TimelineRoot）。
   useEffect(() => {
@@ -62,6 +73,13 @@ export function QuestionListPanel({ items, starred, pinned, activeKey, onJump, o
     row?.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior })
   }, [activeKey])
 
+  const filterDefs = [
+    { id: 'all' as const, label: t('list.filterAll') },
+    { id: 'starred' as const, label: t('list.filterStarred') },
+    { id: 'pinned' as const, label: t('list.filterPinned') },
+  ]
+  const visibleCount = items.filter(item => matchesFilter(item, filter, starred, pinned)).length
+
   return (
     <div ref={panelRef} className={css.qlPopup} role="dialog" aria-label={t('list.aria')}>
       <div className={css.qlHeader}>
@@ -85,10 +103,28 @@ export function QuestionListPanel({ items, starred, pinned, activeKey, onJump, o
           </button>
         </div>
       </div>
+      {/* 筛选行：全部／已收藏／已标记（aria-pressed 标出当前档） */}
+      <div className={css.qlFilterBar} role="group" aria-label={t('list.filterAria')}>
+        {filterDefs.map(def => (
+          <button
+            key={def.id}
+            type="button"
+            className={filter === def.id ? `${css.qlFilterBtn} ${css.qlFilterBtnActive}` : css.qlFilterBtn}
+            aria-pressed={filter === def.id}
+            onClick={(e) => {
+              e.stopPropagation()
+              setFilter(def.id)
+            }}
+          >
+            {def.label}
+          </button>
+        ))}
+      </div>
       <div ref={listRef} className={css.qlList}>
-        {items.length === 0
-          ? <div className={css.qlEmpty}>{t('list.empty')}</div>
+        {visibleCount === 0
+          ? <div className={css.qlEmpty}>{items.length === 0 ? t('list.empty') : t('list.emptyFiltered')}</div>
           : items.map((item, index) => {
+              if (!matchesFilter(item, filter, starred, pinned)) return null
               const isActive = item.key === activeKey
               const isStarred = starred[item.key] !== undefined
               const isPinned = pinned.has(item.key)
