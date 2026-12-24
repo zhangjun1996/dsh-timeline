@@ -1688,3 +1688,59 @@
   color: #374151;
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 }
+
+/* ========== 移动端适配（≤640px）==========
+   桌面是居中横弹窗＋左侧 180px 竖标签栏；手机屏窄，竖栏会吃掉一半宽度、
+   标签被挤竖。此处改全屏纵向：标签栏横排可滑动置顶，内容区整宽滚动。 */
+@media (max-width: 640px) {
+  .wrapper {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    flex-direction: column;
+  }
+  .sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid #e5e5e7;
+  }
+  .sidebarHeader {
+    height: 48px;
+  }
+  .tabs {
+    display: flex;
+    flex-direction: row;
+    flex: none;
+    gap: 4px;
+    padding: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .tab {
+    flex-shrink: 0;
+    width: auto;
+    margin: 0;
+    padding: 8px 12px;
+  }
+  .footer {
+    padding: 8px 12px;
+  }
+  .header {
+    height: 48px;
+    padding: 0 12px;
+  }
+  .content {
+    padding: 12px;
+  }
+  .settingItem {
+    gap: 10px;
+    padding: 12px;
+    /* 窄屏控件（下拉/调色板）挤不下时换行到说明下方 */
+    flex-wrap: wrap;
+  }
+  .divider {
+    margin: 12px 0;
+  }
+}
