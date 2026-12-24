@@ -12,6 +12,7 @@ import { selectCurrentSessionId } from '../shared/currentSession.ts'
 import { detectDarkTheme, observeTheme } from '../shared/theme.ts'
 import { FolderEditModalHost } from '../starred/FolderEditModal.tsx'
 import { StarEditModalHost, starEditModal } from '../timeline/StarModal.tsx'
+import { StarredPanelModalHost } from '../starred/StarredPanelModal.tsx'
 import { NotepadHost } from '../notepad/NotepadPanel.tsx'
 import { panelModal } from '../panelModal/bus.ts'
 import { ChangelogHost } from '../changelog/ChangelogModal.tsx'
@@ -94,6 +95,7 @@ export function UiHost({ t, useSessions, openSession, openPluginVersions, instal
       />
       <FolderEditModalHost dark={dark} />
       <StarEditModalHost t={t} dark={dark} />
+      <StarredPanelModalHost useSessions={useSessions} openSession={openSession} t={t} />
       <NotepadHost t={t} dark={dark} />
       {panelRequested
         ? (

@@ -147,7 +147,7 @@ export function apply(ctx: ClientContext): void {
       // 排在内置「更多」组件（含标签排溢出标签）之前：收藏相关条目连成一组。
       order: -1,
       locale: NS,
-      inject: () => ({ exportConversation: openWholeConversationExport, openSession }),
+      inject: () => ({ exportConversation: openWholeConversationExport }),
     }, SessionActionsMenu),
   )
   // 提示词按钮（composer 工具行）+ 智能回车（随组件挂载）。

@@ -6,26 +6,22 @@
  * 的同槽位注册负责渲染（它是 dsh-web-app 的硬依赖，恒在场），这里不重复渲染。
  * 逐功能开关（starredPanelEnabled / conversationExportEnabled）继续约束各项。
  */
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { NS } from '../locales.ts'
 import { selectCurrentSessionId } from '../shared/currentSession.ts'
 import { settingsStore } from '../shared/settings.ts'
-import { detectDarkTheme, observeTheme } from '../shared/theme.ts'
 import { toast } from '../ui/toast.tsx'
 import { starEditModal } from '../timeline/StarModal.tsx'
-import { StarredView } from './StarredView.tsx'
-import css from './starred.module.css'
+import { starredPanel } from './StarredPanelModal.tsx'
 import { sessionStarKey, starredStore } from './storage.ts'
 
 /** 注入面（activate 时由 ctx 提供）。 */
 export interface SessionActionsMenuInject {
   /** 整段对话导出（ExportAction 承载选择流）。 */
   readonly exportConversation: (sessionId: string) => void
-  /** 打开会话（收藏夹浮层里点收藏项跳转用）。 */
-  readonly openSession: (sessionId: string) => void
 }
 
 /** 完整 props：标签排更多菜单槽位运行时 + 注入面 + 词典。 */
@@ -39,15 +35,12 @@ export type SessionActionsMenuProps =
  * @param props - 槽位运行时（onDismiss）+ 注入面 + 词典。
  * @returns 整会话收藏 + 整段对话导出；全部不可见时 null。
  */
-export function SessionActionsMenu({ onDismiss, useSessions, exportConversation, openSession, t }:
+export function SessionActionsMenu({ onDismiss, useSessions, exportConversation, t }:
   SessionActionsMenuProps) {
   const currentSessionId = useSessions(selectCurrentSessionId)
   const sessionById = useSessions(s => s.byId)
   const starredState = useSyncExternalStore(starredStore.subscribe, starredStore.getState)
   const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.get)
-  const [dark, setDark] = useState(() => detectDarkTheme())
-  const [starredOpen, setStarredOpen] = useState(false)
-  useEffect(() => observeTheme(() => { setDark(detectDarkTheme()) }), [])
 
   const sessionId = currentSessionId
   const chatStarred = sessionId !== undefined && starredState.items.some(item => item.key === sessionStarKey(sessionId))
@@ -90,7 +83,7 @@ export function SessionActionsMenu({ onDismiss, useSessions, exportConversation,
       {viewVisible
         ? (
           <MenuItemButton
-            onSelect={() => { onDismiss(); setStarredOpen(true) }}
+            onSelect={() => { onDismiss(); starredPanel.open() }}
           >
             {t('view.starred')}
           </MenuItemButton>
@@ -115,36 +108,6 @@ export function SessionActionsMenu({ onDismiss, useSessions, exportConversation,
           >
             {t('export.buttonTooltip')}
           </MenuItemButton>
-        )
-        : null}
-      {starredOpen
-        ? (
-          <div
-            className={`${css.femOverlay} ${css.femVisible}`}
-            onMouseDown={() => { setStarredOpen(false) }}
-          >
-            <div
-              className={css.fem}
-              data-theme={dark ? 'dark' : 'light'}
-              data-dsh-starred-root
-              data-dsh-starred-boundary
-              style={{ maxHeight: '70vh', overflow: 'auto' }}
-              onMouseDown={(event) => { event.stopPropagation() }}
-            >
-              <div className={css.femHeader}>
-                <h3>{t('view.starred')}</h3>
-                <button
-                  type="button"
-                  className={css.headerBtn}
-                  aria-label={t('starred.closePanel')}
-                  onClick={() => { setStarredOpen(false) }}
-                >
-                  ✕
-                </button>
-              </div>
-              <StarredView useSessions={useSessions} openSession={openSession} t={t} />
-            </div>
-          </div>
         )
         : null}
     </>
