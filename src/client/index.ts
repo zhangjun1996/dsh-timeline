@@ -171,6 +171,8 @@ export function apply(ctx: ClientContext): void {
     () => ctx.slots.register({
       name: 'conversation.session.header.views.actions',
       id: 'dsh-timeline-session-actions',
+      // 排在内置「更多」组件（含标签排溢出标签）之前：收藏相关条目连成一组。
+      order: -1,
       locale: NS,
       inject: () => ({ exportConversation: openWholeConversationExport }),
     }, SessionActionsMenu),
