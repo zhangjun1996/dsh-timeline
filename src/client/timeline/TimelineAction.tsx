@@ -1,6 +1,7 @@
 /**
- * 会话头部收藏入口。时间轴开启时将时间轴根容器 portal 到 document.body，
- * 关闭时从会话头部打开提问收藏菜单。
+ * 会话头部时间轴挂载点。时间轴开启时将时间轴根容器 portal 到 document.body，
+ * 关闭时从会话头部打开提问收藏菜单。整会话收藏按钮已移到标签排「更多」菜单
+ * （starred/SessionActionsMenu.tsx），此处不再渲染头部按钮。
  * 数据全部来自 useSession 的 Chat 快照（无 DOM 爬取），
  * 显隐/折叠偏好与收藏标记走会话级持久化 store。
  */
@@ -15,22 +16,13 @@ import { settingsStore } from '../shared/settings.ts'
 import { useConversationDOM } from '../shared/conversationDom.ts'
 import { useTurnCompletions, type TurnCompletionSources } from '../shared/turnCompletions.ts'
 import { playAiCompleteSound, showAiCompleteToast } from '../shared/aiCompleteReminder.ts'
-import { nodeStarKey, pendingNavigateStore, pinsStore, sessionStarKey, starredStore, type PendingNavigate } from '../starred/storage.ts'
+import { nodeStarKey, pendingNavigateStore, pinsStore, starredStore, type PendingNavigate } from '../starred/storage.ts'
 import { toast } from '../ui/toast.tsx'
-import { tooltip } from '../ui/tooltip.tsx'
 import type { createTimelineStore, StarRecord } from './store.ts'
 import { TimelineRoot } from './TimelineRoot.tsx'
 import { QuestionStarAction } from './QuestionStarAction.tsx'
-import { starEditModal } from './StarModal.tsx'
 import type { TimelineItem } from './TimelineBar.tsx'
 import { findQuestionTarget, navigateToQuestion } from './navigation.ts'
-import css from './timeline.module.css'
-
-/** 整会话收藏 toast 配色（原 toggleChatStar 的 toastColor；黑底改取宿主 tooltip 底板 token）。 */
-const CHAT_STAR_TOAST_COLOR = {
-  light: { backgroundColor: 'var(--dsw-alias-tooltip-bg)', textColor: '#ffffff', borderColor: 'var(--dsw-alias-tooltip-bg)' },
-  dark: { backgroundColor: '#ffffff', textColor: '#1f2937', borderColor: '#d1d5db' },
-}
 
 /** 完整 props：会话头部动作槽位运行时 + 声明的 store + 词典。 */
 export type TimelineActionProps =
@@ -143,16 +135,15 @@ function sameTimelineItems(previous: readonly TimelineItem[], next: readonly Tim
 /**
  * 会话头部的时间轴入口。
  * @param props - 槽位运行时 + store + 词典。
- * @returns 收藏入口；开启且有提问时渲染时间轴。
+ * @returns 时间轴挂载点；开启且有提问时渲染时间轴。
  */
-export function TimelineAction({ sessionId, useChat, useSession, useSessions, useStore, actions, loadSavedQuestion, completionEvents, completionChat, t }: TimelineActionProps) {
+export function TimelineAction({ sessionId, useChat, useSession, useStore, actions, loadSavedQuestion, completionEvents, completionChat, t }: TimelineActionProps) {
   const items = useChat(s => collectItems(s.order, s.nodes, t), sameTimelineItems)
   const running = useSession(s => s.running)
   const collapsed = useStore(s => s.collapsed)
   const scopeAnchor = useRef<HTMLSpanElement>(null)
   const scope = useConversationDOM(scopeAnchor)
   const navigateToItem = useQuestionNavigation(sessionId, scopeAnchor, scope !== null, loadSavedQuestion, t)
-  const displayTitle = useSessions(s => s.byId[sessionId]?.displayTitle)
   const settings = useSyncExternalStore(settingsStore.subscribe, () => settingsStore.get())
   const remindersEnabled = settings.timelineEnabled && (settings.aiCompleteToastEnabled || settings.aiCompleteSoundEnabled)
   useTurnCompletions({ completionEvents, completionChat }, remindersEnabled, scopeAnchor, () => {
@@ -184,35 +175,6 @@ export function TimelineAction({ sessionId, useChat, useSession, useSessions, us
     return set
   }, [pinsState, sessionId])
 
-  // 整会话收藏（原 toggleChatStar）。
-  const chatKey = sessionStarKey(sessionId)
-  const chatStarred = starredState.items.some(i => i.key === chatKey)
-  const toggleChatStar = (): void => {
-    if (chatStarred) {
-      starredStore.removeStar(chatKey)
-      toast.info(t('starred.unstarred'), null, { color: CHAT_STAR_TOAST_COLOR })
-      return
-    }
-    const defaultTheme = (displayTitle ?? '') !== '' ? (displayTitle ?? '') : (items[0]?.title ?? '')
-    void starEditModal.show({
-      title: t('starred.starChat'),
-      defaultValue: defaultTheme,
-      defaultFolderId: null,
-    }).then((result) => {
-      if (result === null) return
-      starredStore.addStar({
-        key: chatKey,
-        kind: 'session',
-        sessionId,
-        nodeKey: '',
-        title: result.value.slice(0, 100),
-        timestamp: Date.now(),
-        folderId: result.folderId,
-      })
-      toast.success(t('starred.starSuccess'), null, { color: CHAT_STAR_TOAST_COLOR })
-    })
-  }
-
   const saveQuestionStar = (item: TimelineItem, title: string, folderId: string | null): void => {
     starredStore.addStar({
       key: nodeStarKey(sessionId, item.key),
@@ -229,41 +191,9 @@ export function TimelineAction({ sessionId, useChat, useSession, useSessions, us
     starredStore.removeStar(nodeStarKey(sessionId, item.key))
   }
 
-  const chatStarLabel = chatStarred ? t('starred.unstar') : t('starred.starChat')
-
   return (
     <>
       <span ref={scopeAnchor} hidden />
-      {/* 整会话收藏按钮（原 ait-timeline-star-chat-btn-native） */}
-      <button
-        type="button"
-        className={css.headerBtn}
-        aria-label={chatStarLabel}
-        aria-pressed={chatStarred}
-        onClick={(e) => {
-          toggleChatStar()
-          tooltip.hide(true)
-          e.currentTarget.blur()
-        }}
-        onMouseEnter={(e) => {
-          tooltip.show('star-chat-btn', e.currentTarget, chatStarLabel, { placement: 'bottom', theme: 'inverse' })
-        }}
-        onMouseLeave={() => { tooltip.hide() }}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="15"
-          height="15"
-          fill={chatStarred ? 'rgb(255, 125, 3)' : 'none'}
-          stroke={chatStarred ? 'rgb(255, 125, 3)' : 'currentColor'}
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-        </svg>
-        <span>{t('starred.starChatLabel')}</span>
-      </button>
       {!settings.timelineEnabled && scope !== null && items.length > 0
         ? <QuestionStarAction key={sessionId} items={items} starred={starred} onStar={saveQuestionStar} onUnstar={removeQuestionStar} t={t} />
         : null}

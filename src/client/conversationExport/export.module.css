@@ -25,11 +25,6 @@
   cursor: default;
 }
 
-.headerEntry:disabled {
-  opacity: .35;
-  cursor: default;
-}
-
 .selection {
   color-scheme: light;
   --surface: light-dark(#fff, #242426);

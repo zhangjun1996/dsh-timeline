@@ -1,19 +1,22 @@
 /** Conversation entry points and the shared in-page selection flow. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
+import type { ChatNodeStore } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { NS } from '../locales.ts'
 import { detectDarkTheme, observeTheme } from '../shared/theme.ts'
-import { findConversationDOM } from '../shared/conversationDom.ts'
 import { settingsStore } from '../shared/settings.ts'
+import { summarizeBlocks } from '../shared/text.ts'
 import type { ChatHistory } from '../shared/history.ts'
 import { panelModal } from '../panelModal/bus.ts'
 import { toast } from '../ui/toast.tsx'
 import { tooltip } from '../ui/tooltip.tsx'
 import { SettingsIcon } from '../ui/SettingsIcon.tsx'
-import timelineCss from '../timeline/timeline.module.css'
+import { DotsIcon } from '../starred/icons.tsx'
+import { nodeStarKey, starredStore } from '../starred/storage.ts'
+import { starEditModal } from '../timeline/StarModal.tsx'
 import { Bus } from '../ui/bus.ts'
 import {
   CE_DEFAULT_FORMAT, CE_DEFAULT_THEME, CE_FORMATS, CE_THEMES, ceFormatText, ceSanitizeFilename,
@@ -63,41 +66,179 @@ function openSelection(request: SelectionRequest): void {
   requests.set(request)
 }
 
-export function AssistantExportActions({ sessionId, messageId, t }:
+/**
+ * 整段对话导出入口（标签排「更多」菜单 SessionActionsMenu 复用）：
+ * 原会话头部按钮移除后，导出选择流仍由头部挂载的 ExportAction 承载。
+ * @param sessionId - 要导出的会话。
+ */
+export function openWholeConversationExport(sessionId: string): void {
+  openSelection({ sessionId, kind: 'export', trigger: document.body })
+}
+
+/** 回复操作下拉里的提问引用（收藏对象 = 该回复所属轮次的提问节点）。 */
+interface QuestionRef {
+  readonly key: string
+  readonly title: string
+  readonly time: number
+}
+
+/**
+ * 按 messageId 反查回复所属轮次的提问节点（其前方最近的 user/steering 节点）。
+ * @param order - Chat 快照节点顺序。
+ * @param nodes - Chat 节点表。
+ * @param messageId - 已完成回复的持久消息 id。
+ * @returns 提问引用；找不到对应回复或提问时 null。
+ */
+function findQuestionForReply(
+  order: readonly string[], nodes: ChatNodeStore, messageId: string,
+): QuestionRef | null {
+  let answerIndex = -1
+  for (let index = 0; index < order.length; index += 1) {
+    const node = nodes.get(order[index])
+    if (node === undefined || node.visibility === 'hidden') continue
+    if (node.kind !== 'assistant-step') continue
+    const data = node.data as { finalNode?: { messageId?: string } }
+    if (data.finalNode?.messageId === messageId) {
+      answerIndex = index
+      break
+    }
+  }
+  if (answerIndex < 0) return null
+  for (let index = answerIndex - 1; index >= 0; index -= 1) {
+    const node = nodes.get(order[index])
+    if (node === undefined || node.visibility === 'hidden') continue
+    if (node.kind !== 'user' && node.kind !== 'steering') continue
+    const data = node.data as { content?: readonly unknown[]; time?: number }
+    return { key: order[index], title: summarizeBlocks(data.content ?? []), time: data.time ?? 0 }
+  }
+  return null
+}
+
+/** 提问引用选择器相等（useChat 选择缓存用）。 */
+function sameQuestion(previous: QuestionRef | null, next: QuestionRef | null): boolean {
+  return previous === next
+    || (previous !== null && next !== null
+      && previous.key === next.key && previous.title === next.title && previous.time === next.time)
+}
+
+/** 下拉项星标图标（实心 = 已收藏）。 */
+function StarGlyph({ filled }: { readonly filled: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24" width="15" height="15"
+      fill={filled ? 'rgb(255, 125, 3)' : 'none'}
+      stroke={filled ? 'rgb(255, 125, 3)' : 'currentColor'}
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden
+    >
+      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+    </svg>
+  )
+}
+
+/**
+ * 回复左下角动作区：收藏本条 / 导出 / 截图合并为一个下拉框
+ * （原「导出」「截图」两个独立按钮并入）。收藏对象为该回复所属轮次的
+ * 提问节点（与时间轴/提问收藏同一套 node 收藏与导航）；导出与截图复用
+ * 同一条 requests 总线与 MessageSelection 选择流。逐功能开关继续约束各项。
+ * @param props - assistant-actions 槽位运行时 + 词典。
+ * @returns 单个下拉触发按钮；三个开关全关时 null。
+ */
+export function AssistantExportActions({ sessionId, messageId, useChat, t }:
   PropsRuntime<'conversation.chat.assistant-actions'> & PropsLocale<typeof NS>) {
   const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.get)
   const request = useSyncExternalStore(requests.subscribe, getRequest)
   const disabled = request?.sessionId === sessionId
-  const exportLabel = t('export.label')
-  const screenshotLabel = t('export.screenshotAction')
-  const tooltipOptions = { placement: 'bottom', theme: 'inverse', noArrow: true } as const
+  const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const question = useChat(s => findQuestionForReply(s.order, s.nodes, messageId), sameQuestion)
+  const starredState = useSyncExternalStore(starredStore.subscribe, starredStore.getState)
+  const questionStarred = question !== null && starredState.items.some(item => item.key === nodeStarKey(sessionId, question.key))
+
+  const starVisible = settings.starredPanelEnabled
+  const exportVisible = settings.conversationExportEnabled
+  const screenshotVisible = settings.messageScreenshotEnabled
+  if (!starVisible && !exportVisible && !screenshotVisible) return null
+
+  const items: MenuEntry[] = []
+  if (starVisible) {
+    items.push({
+      id: 'star',
+      label: questionStarred ? t('starred.unstar') : t('starred.starQuestion'),
+      icon: <StarGlyph filled={questionStarred} />,
+      disabled: question === null || disabled,
+    })
+    items.push({ type: 'separator', id: 'reply-star-separator' })
+  }
+  if (exportVisible) {
+    items.push({ id: 'export', label: t('export.label'), icon: <ActionIcon kind="export" />, disabled })
+  }
+  if (screenshotVisible) {
+    items.push({ id: 'screenshot', label: t('export.screenshotAction'), icon: <ActionIcon kind="screenshot" />, disabled })
+  }
+
+  const selectItem = (id: string): void => {
+    setOpen(false)
+    triggerRef.current?.focus({ preventScroll: true })
+    if (id === 'star') {
+      if (question === null) return
+      const key = nodeStarKey(sessionId, question.key)
+      if (questionStarred) {
+        starredStore.removeStar(key)
+        toast.success(t('starred.unstarred'))
+        return
+      }
+      void starEditModal.show({
+        title: t('starred.starQuestion'),
+        defaultValue: question.title !== '' ? question.title : t('placeholder.attachment'),
+        defaultFolderId: null,
+      }).then((result) => {
+        if (result === null) return
+        starredStore.addStar({
+          key,
+          kind: 'node',
+          sessionId,
+          nodeKey: question.key,
+          title: result.value.slice(0, 100),
+          timestamp: question.time,
+          folderId: result.folderId,
+        })
+        toast.success(t('starred.starSuccess'))
+      })
+      return
+    }
+    const trigger = triggerRef.current
+    if (trigger === null) return
+    openSelection({ sessionId, messageId, kind: id === 'screenshot' ? 'screenshot' : 'export', trigger })
+  }
+
   return (
-    <>
-      {settings.conversationExportEnabled
-        ? <button type="button" className={css.replyEntry} disabled={disabled} aria-label={exportLabel}
-            onMouseEnter={e => {
-              if (!disabled) tooltip.show(`ce-reply-export-${sessionId}-${messageId}`, e.currentTarget, exportLabel, tooltipOptions)
-            }}
-            onMouseLeave={() => { tooltip.hide(true) }}
-            onMouseDown={() => { tooltip.hide(true) }}
-            onClick={e => { openSelection({ sessionId, messageId, kind: 'export', trigger: e.currentTarget }) }}>
-            <ActionIcon kind="export" />
-          </button>
-        : null}
-      {settings.messageScreenshotEnabled
-        ? <button type="button" className={css.replyEntry} disabled={disabled} aria-label={screenshotLabel}
-            onMouseEnter={e => {
-              if (!disabled) tooltip.show(`ce-reply-screenshot-${sessionId}-${messageId}`, e.currentTarget, screenshotLabel, tooltipOptions)
-            }}
-            onMouseLeave={() => { tooltip.hide(true) }}
-            onMouseDown={() => { tooltip.hide(true) }}
-            onClick={e => { openSelection({ sessionId, messageId, kind: 'screenshot', trigger: e.currentTarget }) }}>
-            <ActionIcon kind="screenshot" />
-          </button>
-        : null}
-    </>
+    <Menu
+      open={open}
+      anchor={(
+        <button
+          ref={triggerRef}
+          type="button"
+          className={css.replyEntry}
+          disabled={disabled}
+          aria-label={t('reply.more')}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => { setOpen(value => !value) }}
+        >
+          <DotsIcon />
+        </button>
+      )}
+      items={open ? items : []}
+      selectedIds={open && questionStarred ? ['star'] : []}
+      onSelect={selectItem}
+      onClose={() => { setOpen(false) }}
+      portal
+      autoFocus
+      dense
+    />
   )
 }
+
 /** t → CeTexts（原 CE_TEXT 的词典化）。 */
 function buildTexts(t: ExportActionProps['t']): CeTexts {
   return {
@@ -162,28 +303,6 @@ export function ExportAction({ sessionId, useChat, useSession, useSessions, reso
   return (
     <>
       <span ref={scopeAnchor} hidden />
-      {settings.conversationExportEnabled
-        ? <button type="button" className={`${timelineCss.headerBtn} ${css.headerEntry}`} disabled={open} aria-label={t('export.label')}
-            onMouseEnter={e => {
-              if (!open) tooltip.show('ce-export-btn', e.currentTarget, texts.buttonTooltip, { placement: 'bottom', theme: 'inverse' })
-            }}
-            onMouseLeave={() => { tooltip.hide() }}
-            onClick={e => {
-              if (findConversationDOM(scopeAnchor.current) === null || order.length === 0) {
-                toast.warning(texts.noConversation)
-                return
-              }
-              openSelection({ sessionId, kind: 'export', trigger: e.currentTarget })
-            }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-              strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            <span>{t('export.label')}</span>
-          </button>
-        : null}
       {open && enabled
         ? <MessageSelection
             key={sessionId}
