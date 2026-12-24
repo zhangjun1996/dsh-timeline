@@ -20,6 +20,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 export const name = 'dsh-timeline'
 
+// 声明依赖 webServer 服务：cordis 要求先 inject 才能访问 ctx.webServer，
+// 否则路由注册时抛 "cannot get property webServer without inject"。
+export const inject = ['webServer']
+
 /** 同步键白名单：与浏览器半 src/client/shared/serverSync.ts 的 SYNC_KEYS 一致。 */
 const SYNC_KEYS = ['starred', 'pins', 'notepad.notes', 'prompts'] as const
 
