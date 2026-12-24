@@ -20,13 +20,16 @@ import { bindTheme } from './shared/theme.ts'
 import { bindStorageSync } from './shared/storageSync.ts'
 import { bindUpdateCheck } from './shared/updateCheck.ts'
 import { loadChatHistory, type ChatHistory } from './shared/history.ts'
+import { settingsStore } from './shared/settings.ts'
 import { pendingNavigateStore } from './starred/storage.ts'
 import { createTimelineStore } from './timeline/store.ts'
 import { TimelineAction } from './timeline/TimelineAction.tsx'
 import { StarredPanel } from './starred/StarredPanel.tsx'
+import { StarredView } from './starred/StarredView.tsx'
+import { SessionActionsMenu } from './starred/SessionActionsMenu.tsx'
 import { PromptButton } from './smartInputBox/PromptButton.tsx'
 import { QuickAskButton } from './quickAsk/QuickAskButton.tsx'
-import { AssistantExportActions, ExportAction } from './conversationExport/ExportAction.tsx'
+import { AssistantExportActions, ExportAction, openWholeConversationExport } from './conversationExport/ExportAction.tsx'
 import { toast } from './ui/toast.tsx'
 import { UiHost } from './ui/UiHost.tsx'
 
@@ -133,6 +136,44 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       inject: () => ({ openSession }),
     }, StarredPanel),
+  )
+  // 收藏夹视图：注册为「对话 / 编队」同一排的标签，点击在主视图区展示文件夹树。
+  // 标签注册随 starredPanelEnabled 总开关装卸（与侧栏列表同一开关口径）。
+  ctx.effect(() => {
+    let dispose: (() => void) | undefined
+    const sync = (): void => {
+      if (settingsStore.get().starredPanelEnabled) {
+        if (dispose !== undefined) return
+        dispose = ctx.slots.inject('conversation.view', () => ctx.slots.register({
+          name: 'conversation.view',
+          id: 'dsh-timeline-starred',
+          order: 40,
+          locale: NS,
+          label: () => ctx.locale.bind(NS)('view.starred'),
+          inject: () => ({ openSession }),
+        }, StarredView))
+      } else if (dispose !== undefined) {
+        const current = dispose
+        dispose = undefined
+        current()
+      }
+    }
+    sync()
+    const unsubscribe = settingsStore.subscribe(sync)
+    return () => {
+      unsubscribe()
+      dispose?.()
+    }
+  }, 'dsh-timeline: starred view tab')
+  // 标签排「更多」菜单：整会话收藏与整段对话导出的新家（原会话头部按钮移除）。
+  ctx.slots.inject(
+    'conversation.session.header.views.actions',
+    () => ctx.slots.register({
+      name: 'conversation.session.header.views.actions',
+      id: 'dsh-timeline-session-actions',
+      locale: NS,
+      inject: () => ({ exportConversation: openWholeConversationExport }),
+    }, SessionActionsMenu),
   )
   // 提示词按钮（composer 工具行）+ 智能回车（随组件挂载）。
   ctx.slots.inject(

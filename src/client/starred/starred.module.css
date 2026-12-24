@@ -730,6 +730,24 @@
   text-align: left;
 }
 
+/* ==== 收藏夹视图（conversation.view 标签，StarredView） ==== */
+/* 视图区是 flex 列容器：本块占满高度，标题栏固定、收藏树内部滚动。 */
+.viewSection {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  min-height: 0;
+  margin: 0 auto;
+  padding: 4px 16px 20px;
+  box-sizing: border-box;
+}
+
+.viewSection .header {
+  padding: 4px 4px 4px 0;
+  margin-bottom: 2px;
+}
+
 /* 直挂 body 的叠层：与收藏弹窗同级封顶，后插入故压在上面。 */
 .femPortal {
   position: fixed;

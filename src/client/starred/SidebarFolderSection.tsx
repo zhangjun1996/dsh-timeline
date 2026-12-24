@@ -10,14 +10,12 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from '../locales.ts'
 import { sessionStarKey, starredStore, starredUiStore } from './storage.ts'
 import { WORKSPACES_SLOT } from './sessionRowDom.ts'
+import { IS_MAC } from './platform.ts'
 import { StarredFolderHeader } from './StarredFolderHeader.tsx'
 import { StarredTree } from './StarredTree.tsx'
 import css from './starred.module.css'
 
 const SEAT_ATTR = 'data-dsh-tl-folder-section'
-
-/** Mac 平台（默认文件夹渐变用蓝色系）。 */
-const IS_MAC = /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 
 /**
  * 确保工作区槽位前有挂载座，并在 DOM 变化后复建。
