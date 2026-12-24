@@ -87,16 +87,32 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
     const scroll = scope.scroll
     /** 当前被观察的 composer 元素：相位切换或首次找到后变化时才重新 observe。 */
     let observedComposer: Element | null = null
-    /** 找输入区节点：优先会话面板（[data-phase]）内，找不到再退全局查询。 */
+    /**
+     * 找输入区节点：面板顶部可能存在占位/空壳节点，逐个候选量 rect 后取
+     * 顶边最靠下（最贴近视口底）的那个，避免把底边量到屏幕顶导致轴条塌缩。
+     */
     const findComposer = (): Element | null => {
       const panel = scroll.closest('[data-phase]')
-      const candidates = [
-        panel?.querySelector('[data-slot="conversation.composer.bar"]'),
-        panel?.querySelector('[data-slot="conversation.composer"]'),
-        document.querySelector('[data-slot="conversation.composer.bar"]'),
-        document.querySelector('[data-slot="conversation.composer"]'),
-      ]
-      return candidates.find((el): el is Element => el !== null && el.isConnected) ?? null
+      const clientHeight = document.documentElement.clientHeight
+      let best: Element | null = null
+      let bestTop = -1
+      for (const scopeRoot of [panel, document] as const) {
+        if (scopeRoot === null) continue
+        for (const el of scopeRoot.querySelectorAll(
+          '[data-slot="conversation.composer.bar"], [data-slot="conversation.composer"]',
+        )) {
+          if (!el.isConnected) continue
+          const rect = el.getBoundingClientRect()
+          if (rect.height <= 0 || rect.width <= 0) continue
+          if (rect.top < 0 || rect.top >= clientHeight) continue
+          if (rect.top > bestTop) {
+            bestTop = rect.top
+            best = el
+          }
+        }
+        if (best !== null) break
+      }
+      return best
     }
     const updateInset = (): void => {
       const rect = scroll.getBoundingClientRect()
@@ -115,6 +131,9 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
         railBottom = Math.max(0, document.documentElement.clientHeight - rect.bottom)
       }
       if (railBottom !== null) {
+        // 保险：即使测量异常（候选缺失或宿主结构变化），也保证轴条列至少
+        // 200px 可见高度，不会被负可用高度塌缩成一小截。
+        railBottom = Math.min(railBottom, Math.max(0, document.documentElement.clientHeight - 332))
         root.style.setProperty('--tl-rail-bottom', `${railBottom}px`)
       }
       if (width === 0) return
