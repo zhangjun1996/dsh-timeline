@@ -18,6 +18,7 @@ import { en, NS, zh, type TimelineKey } from './locales.ts'
 import { createPluginInstaller } from './shared/pluginInstaller.ts'
 import { bindTheme } from './shared/theme.ts'
 import { bindStorageSync } from './shared/storageSync.ts'
+import { bootstrapServerSync } from './shared/serverSync.ts'
 import { bindUpdateCheck } from './shared/updateCheck.ts'
 import { loadChatHistory, type ChatHistory } from './shared/history.ts'
 import { settingsStore } from './shared/settings.ts'
@@ -88,6 +89,9 @@ export function apply(ctx: ClientContext): void {
 
   bindTheme(ctx)
   bindStorageSync(ctx)
+  // 服务端共享同步：收藏/图钉/闪记正文/提示词四键引导对账 + 轮询
+  // （每 10s + 回前台）；宿主路由不可用时静默降级纯 localStorage。
+  bootstrapServerSync(ctx)
   bindUpdateCheck(ctx)
   ctx.effect(() => () => { pendingNavigateStore.set(null) }, 'dsh-timeline: navigation cleanup')
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-timeline: dictionaries')

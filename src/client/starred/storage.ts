@@ -9,6 +9,7 @@
  *   storage 事件实现跨标签页同步（等价原 chrome.storage.onChanged）。
  */
 import { registerStorageSync } from '../shared/storageSync.ts'
+import { push as pushServerSync, registerSyncKey } from '../shared/serverSync.ts'
 import { Bus } from '../ui/bus.ts'
 
 /** 收藏类型：整会话 / 会话内节点 / 闪记笔记。 */
@@ -102,10 +103,28 @@ function save(next: StarredState): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   } catch { /* 存储满时忽略 */ }
+  // 服务端共享同步：防抖 PUT；失败静默降级纯本地。
+  pushServerSync('starred', next)
 }
 
 // 跨标签页同步（等价原 chrome.storage.onChanged）。
 registerStorageSync(STORAGE_KEY, () => { bus.set(load()) })
+
+// 服务端共享同步的本地适配：采用服务端数据时写 localStorage + bus 广播（不回推）。
+registerSyncKey('starred', {
+  loadLocal: () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (raw === null) return null
+      const parsed: unknown = JSON.parse(raw)
+      return typeof parsed === 'object' && parsed !== null ? parsed : null
+    } catch { return null }
+  },
+  applyExternal: (data) => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) } catch { /* 存储满时忽略 */ }
+    bus.set(load())
+  },
+})
 
 /** 生成文件夹 id（原 `folder_${Date.now()}_${random}`）。 */
 function newFolderId(): string {
@@ -460,9 +479,27 @@ const pinsBus = new Bus<readonly PinItem[]>(loadPins())
 function savePins(next: readonly PinItem[]): void {
   pinsBus.set(next)
   try { localStorage.setItem(PINS_KEY, JSON.stringify(next)) } catch { /* 忽略 */ }
+  // 服务端共享同步：防抖 PUT；失败静默降级纯本地。
+  pushServerSync('pins', next)
 }
 
 registerStorageSync(PINS_KEY, () => { pinsBus.set(loadPins()) })
+
+// 服务端共享同步的本地适配：采用服务端数据时写 localStorage + bus 广播（不回推）。
+registerSyncKey('pins', {
+  loadLocal: () => {
+    try {
+      const raw = localStorage.getItem(PINS_KEY)
+      if (raw === null) return null
+      const parsed: unknown = JSON.parse(raw)
+      return Array.isArray(parsed) ? parsed : null
+    } catch { return null }
+  },
+  applyExternal: (data) => {
+    try { localStorage.setItem(PINS_KEY, JSON.stringify(data)) } catch { /* 忽略 */ }
+    pinsBus.set(loadPins())
+  },
+})
 
 /** 图钉存储 API（等价原 PinStorageManager）。 */
 export const pinsStore = {

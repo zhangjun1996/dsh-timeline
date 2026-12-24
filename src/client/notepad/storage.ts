@@ -6,6 +6,7 @@
  * - storage 事件跨标签页同步（等价原 chrome.storage.onChanged）。
  */
 import { registerStorageSync } from '../shared/storageSync.ts'
+import { push as pushServerSync, registerSyncKey } from '../shared/serverSync.ts'
 import { Bus } from '../ui/bus.ts'
 
 /** 笔记（原 aitNotepadNotes 数组元素）。 */
@@ -46,9 +47,27 @@ const notesBus = new Bus<readonly Note[]>(loadNotes())
 function saveNotes(next: readonly Note[]): void {
   notesBus.set(next)
   try { localStorage.setItem(NOTES_KEY, JSON.stringify(next)) } catch { /* 存储满时忽略 */ }
+  // 服务端共享同步：防抖 PUT；失败静默降级纯本地。
+  pushServerSync('notepad.notes', next)
 }
 
 registerStorageSync(NOTES_KEY, () => { notesBus.set(loadNotes()) })
+
+// 服务端共享同步的本地适配：采用服务端数据时写 localStorage + bus 广播（不回推）。
+registerSyncKey('notepad.notes', {
+  loadLocal: () => {
+    try {
+      const raw = localStorage.getItem(NOTES_KEY)
+      if (raw === null) return null
+      const parsed: unknown = JSON.parse(raw)
+      return Array.isArray(parsed) ? parsed : null
+    } catch { return null }
+  },
+  applyExternal: (data) => {
+    try { localStorage.setItem(NOTES_KEY, JSON.stringify(data)) } catch { /* 存储满时忽略 */ }
+    notesBus.set(loadNotes())
+  },
+})
 
 /** 生成笔记 id（原 createNote 的 id 生成）。 */
 function newNoteId(): string {
@@ -110,4 +129,3 @@ export function loadGeometry(): NotepadGeometry {
 export function saveGeometry(geometry: NotepadGeometry): void {
   try { localStorage.setItem(STATE_KEY, JSON.stringify(geometry)) } catch { /* 忽略 */ }
 }
-

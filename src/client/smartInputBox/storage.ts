@@ -4,6 +4,7 @@
  * localStorage + Bus + storage 事件跨标签页同步。
  */
 import { registerStorageSync } from '../shared/storageSync.ts'
+import { push as pushServerSync, registerSyncKey } from '../shared/serverSync.ts'
 import { Bus } from '../ui/bus.ts'
 
 /** 提示词（原 prompts 数组元素；DSH 单平台，platformId 字段不再需要）。 */
@@ -32,9 +33,27 @@ const bus = new Bus<readonly Prompt[]>(load())
 function save(next: readonly Prompt[]): void {
   bus.set(next)
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)) } catch { /* 存储满时忽略 */ }
+  // 服务端共享同步：防抖 PUT；失败静默降级纯本地。
+  pushServerSync('prompts', next)
 }
 
 registerStorageSync(STORAGE_KEY, () => { bus.set(load()) })
+
+// 服务端共享同步的本地适配：采用服务端数据时写 localStorage + bus 广播（不回推）。
+registerSyncKey('prompts', {
+  loadLocal: () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY)
+      if (raw === null) return null
+      const parsed: unknown = JSON.parse(raw)
+      return Array.isArray(parsed) ? parsed : null
+    } catch { return null }
+  },
+  applyExternal: (data) => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)) } catch { /* 存储满时忽略 */ }
+    bus.set(load())
+  },
+})
 
 /** 提示词存储 API（原 panelModal prompt tab 的 CRUD 面）。 */
 export const promptsStore = {
