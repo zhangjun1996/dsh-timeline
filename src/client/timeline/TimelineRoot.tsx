@@ -88,30 +88,34 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
     /** 当前被观察的 composer 元素：相位切换或首次找到后变化时才重新 observe。 */
     let observedComposer: Element | null = null
     /**
-     * 找输入区节点：只认视口下半区的候选（上半区的占位/空壳不算），再取其中
-     * 顶边最靠上的一个＝输入框外沿；输入框下方的工具排顶边更低，不能选它，
-     * 否则轴条底边会沉到输入框里面。
+     * 找输入区顶边：首选 DSH 输入条根节点的 [data-composer-overlay] 锚点——它
+     * 高度为 0 但顶边就是输入区顶边（真机上 composer 槽节点是零尺寸空壳，量不
+     * 到）；槽节点仅作补充候选（须尺寸有效且顶边在视口下半区）。取所有候选中
+     * 顶边最靠上者；输入条下方的工具排不在候选内，底边不会沉进输入框。
      */
     const findComposer = (): Element | null => {
-      const panel = scroll.closest('[data-phase]')
       const clientHeight = document.documentElement.clientHeight
       const floor = clientHeight * 0.4
+      const panel = scroll.closest('[data-phase]')
       let best: Element | null = null
       let bestTop = Number.POSITIVE_INFINITY
+      const consider = (el: Element | null, allowZeroSize: boolean): void => {
+        if (el === null || !el.isConnected) return
+        const rect = el.getBoundingClientRect()
+        if (allowZeroSize
+          ? rect.top <= 0 || rect.top >= clientHeight
+          : rect.height <= 0 || rect.width <= 0 || rect.top < floor || rect.top >= clientHeight) return
+        if (rect.top < bestTop) {
+          bestTop = rect.top
+          best = el
+        }
+      }
+      consider(panel?.querySelector('[data-composer-overlay]') ?? document.querySelector('[data-composer-overlay]'), true)
       for (const scopeRoot of [panel, document] as const) {
         if (scopeRoot === null) continue
         for (const el of scopeRoot.querySelectorAll(
           '[data-slot="conversation.composer.bar"], [data-slot="conversation.composer"]',
-        )) {
-          if (!el.isConnected) continue
-          const rect = el.getBoundingClientRect()
-          if (rect.height <= 0 || rect.width <= 0) continue
-          if (rect.top < floor || rect.top >= clientHeight) continue
-          if (rect.top < bestTop) {
-            bestTop = rect.top
-            best = el
-          }
-        }
+        )) consider(el, false)
         if (best !== null) break
       }
       return best
@@ -122,7 +126,9 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
       const composer = findComposer()
       if (composer !== observedComposer) {
         observedComposer = composer
-        if (composer !== null) observer.observe(composer, { box: 'border-box' })
+        // 锚点高度为 0 量不到变化，改观察它的父节点（输入条根，有尺寸）。
+        const watch = composer?.parentElement ?? composer
+        if (watch !== null) observer.observe(watch, { box: 'border-box' })
       }
       // 轴条下边界：优先按输入区顶边量（composer 变高时跟着缩）；
       // 找不到 composer 时退用滚动容器底边；都没有就不设置。
