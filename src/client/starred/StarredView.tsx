@@ -1,7 +1,7 @@
 /**
  * 收藏夹文件夹视图：注册为 conversation.view 标签（与「对话 / 编队」同一排），
  * 点击后在主视图区展示文件夹树；侧栏内联列表（SidebarFolderSection）保持原样。
- * 显隐随 starredPanelEnabled 总开关——标签注册本身也由 index.ts 按开关装卸。
+ * 显隐不再随侧栏文件夹开关：收藏夹浮层入口常驻（菜单第一行打开）。
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -40,7 +40,6 @@ export function StarredView({ useSessions, openSession, t }: StarredViewProps) {
   const [collapsed, setCollapsed] = useState(false)
   const currentSessionId = useSessions(selectCurrentSessionId)
   const sessionById = useSessions(s => s.byId)
-  const settings = useSyncExternalStore(settingsStore.subscribe, settingsStore.get)
 
   useEffect(() => observeTheme(() => { setDark(detectDarkTheme()) }), [])
 
@@ -51,7 +50,6 @@ export function StarredView({ useSessions, openSession, t }: StarredViewProps) {
     return title !== '' ? title : sessionId
   }
 
-  if (!settings.starredPanelEnabled) return null
 
   return (
     <div

@@ -154,7 +154,8 @@ export function AssistantExportActions({ sessionId, messageId, useChat, t }:
   const starredState = useSyncExternalStore(starredStore.subscribe, starredStore.getState)
   const questionStarred = question !== null && starredState.items.some(item => item.key === nodeStarKey(sessionId, question.key))
 
-  const starVisible = settings.starredPanelEnabled
+  // 收藏项不受侧栏文件夹开关管：那个开关只管侧栏区块。
+  const starVisible = true
   const exportVisible = settings.conversationExportEnabled
   const screenshotVisible = settings.messageScreenshotEnabled
   if (!starVisible && !exportVisible && !screenshotVisible) return null

@@ -4,7 +4,8 @@
  * 搬到此处（标签排收藏入口旁的下拉）。
  * 折进「更多」的其它视图行（entries）由 dsh-client-ui-entry-customization
  * 的同槽位注册负责渲染（它是 dsh-web-app 的硬依赖，恒在场），这里不重复渲染。
- * 逐功能开关（starredPanelEnabled / conversationExportEnabled）继续约束各项。
+ * 导出项受 conversationExportEnabled 约束；收藏入口（收藏夹行/收藏对话行）不受
+ * 侧栏文件夹开关管——那个开关只管侧栏区块（见 panel.starredDisplayHint）。
  */
 import { useSyncExternalStore } from 'react'
 import { MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -44,10 +45,9 @@ export function SessionActionsMenu({ onDismiss, useSessions, exportConversation,
 
   const sessionId = currentSessionId
   const chatStarred = sessionId !== undefined && starredState.items.some(item => item.key === sessionStarKey(sessionId))
-  const starVisible = settings.starredPanelEnabled && sessionId !== undefined
+  const starVisible = sessionId !== undefined
   const exportVisible = settings.conversationExportEnabled && sessionId !== undefined
-  const viewVisible = settings.starredPanelEnabled
-  if (!starVisible && !exportVisible && !viewVisible) return null
+  if (!starVisible && !exportVisible) return null
 
   const toggleChatStar = (): void => {
     if (sessionId === undefined) return
@@ -80,15 +80,11 @@ export function SessionActionsMenu({ onDismiss, useSessions, exportConversation,
 
   return (
     <>
-      {viewVisible
-        ? (
-          <MenuItemButton
-            onSelect={() => { onDismiss(); starredPanel.open() }}
-          >
-            {t('view.starred')}
-          </MenuItemButton>
-        )
-        : null}
+      <MenuItemButton
+        onSelect={() => { onDismiss(); starredPanel.open() }}
+      >
+        {t('view.starred')}
+      </MenuItemButton>
       {starVisible
         ? (
           <MenuItemButton
