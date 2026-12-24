@@ -4,7 +4,8 @@
  * 显隐随 starredPanelEnabled 总开关——标签注册本身也由 index.ts 按开关装卸。
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { NS } from '../locales.ts'
 import { selectCurrentSessionId } from '../shared/currentSession.ts'
@@ -22,10 +23,12 @@ export interface StarredViewInject {
 }
 
 /** 完整 props：会话视图槽位运行时 + 注入面 + 词典。 */
-export type StarredViewProps =
-  PropsRuntime<'conversation.view'>
-  & StarredViewInject
-  & PropsLocale<typeof NS>
+/** 可复用 props：不再绑定视图槽运行时，菜单浮层面板也能直接渲染。 */
+export type StarredViewProps = {
+  readonly useSessions: PropsRuntime<'conversation.view'>['useSessions']
+  readonly openSession: (sessionId: string) => void
+  readonly t: TranslateNS<typeof NS>
+}
 
 /**
  * 主视图区的收藏夹文件夹面板。

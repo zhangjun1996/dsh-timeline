@@ -25,7 +25,6 @@ import { pendingNavigateStore } from './starred/storage.ts'
 import { createTimelineStore } from './timeline/store.ts'
 import { TimelineAction } from './timeline/TimelineAction.tsx'
 import { StarredPanel } from './starred/StarredPanel.tsx'
-import { StarredView } from './starred/StarredView.tsx'
 import { SessionActionsMenu } from './starred/SessionActionsMenu.tsx'
 import { PromptButton } from './smartInputBox/PromptButton.tsx'
 import { QuickAskButton } from './quickAsk/QuickAskButton.tsx'
@@ -137,35 +136,9 @@ export function apply(ctx: ClientContext): void {
       inject: () => ({ openSession }),
     }, StarredPanel),
   )
-  // 收藏夹视图：注册为「对话 / 编队」同一排的标签，点击在主视图区展示文件夹树。
-  // 标签注册随 starredPanelEnabled 总开关装卸（与侧栏列表同一开关口径）。
-  ctx.effect(() => {
-    let dispose: (() => void) | undefined
-    const sync = (): void => {
-      if (settingsStore.get().starredPanelEnabled) {
-        if (dispose !== undefined) return
-        dispose = ctx.slots.inject('conversation.view', () => ctx.slots.register({
-          name: 'conversation.view',
-          id: 'dsh-timeline-starred',
-          order: 40,
-          locale: NS,
-          label: () => ctx.locale.bind(NS)('view.starred'),
-          inject: () => ({ openSession }),
-        }, StarredView))
-      } else if (dispose !== undefined) {
-        const current = dispose
-        dispose = undefined
-        current()
-      }
-    }
-    sync()
-    const unsubscribe = settingsStore.subscribe(sync)
-    return () => {
-      unsubscribe()
-      dispose?.()
-    }
-  }, 'dsh-timeline: starred view tab')
   // 标签排「更多」菜单：整会话收藏与整段对话导出的新家（原会话头部按钮移除）。
+  // 收藏夹入口也在本菜单第一行：打开文件夹树浮层面板（不再做视图标签，
+  // 避免窄窗口标签溢出把收藏条目拆散到菜单两处）。
   ctx.slots.inject(
     'conversation.session.header.views.actions',
     () => ctx.slots.register({
@@ -174,7 +147,7 @@ export function apply(ctx: ClientContext): void {
       // 排在内置「更多」组件（含标签排溢出标签）之前：收藏相关条目连成一组。
       order: -1,
       locale: NS,
-      inject: () => ({ exportConversation: openWholeConversationExport }),
+      inject: () => ({ exportConversation: openWholeConversationExport, openSession }),
     }, SessionActionsMenu),
   )
   // 提示词按钮（composer 工具行）+ 智能回车（随组件挂载）。
