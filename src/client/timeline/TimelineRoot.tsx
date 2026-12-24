@@ -136,6 +136,21 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
   // 主题跟随宿主（原版 syncDarkModeClass 的等价物）。
   useEffect(() => observeTheme(() => { setDark(detectDarkTheme()) }), [])
 
+  // 点外部自动折叠：展开状态下按在根节点（轴条、≡ 问题列表与闪记按钮、收藏弹窗、
+  // 右缘折叠箭头都在其内）与悬浮气泡之外时收起，避免打字或浏览别处时轴条常驻。
+  useEffect(() => {
+    if (collapsed) return
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (rootRef.current?.contains(target)) return
+      if (target.closest('[role="tooltip"]') !== null) return
+      onSetCollapsed(true)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => { document.removeEventListener('pointerdown', onPointerDown) }
+  }, [collapsed, onSetCollapsed])
+
   const scrollToItem = useCallback((key: string) => {
     // Let repeated arrow presses address the intended item as the scroll runs.
     const jump = { key }
