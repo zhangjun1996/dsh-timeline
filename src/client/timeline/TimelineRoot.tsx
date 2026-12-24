@@ -78,25 +78,58 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
   const arrowNavEnabledRef = useRef(settings.arrowKeysNavEnabled)
   arrowNavEnabledRef.current = settings.arrowKeysNavEnabled
 
-  // 宿主展开、收起或拖动右侧栏时会调整会话视口宽度。
+  // 宿主展开、收起或拖动右侧栏时会调整会话视口宽度；同时测量视口底边
+  // 到输入区（composer）顶边的距离，写入 --tl-rail-bottom，让时间轴列
+  // 底边停在输入区上方，不再侵入输入区。
   useLayoutEffect(() => {
     const root = rootRef.current
     if (root === null) return
     const scroll = scope.scroll
+    /** 当前被观察的 composer 元素：相位切换或首次找到后变化时才重新 observe。 */
+    let observedComposer: Element | null = null
+    /** 找输入区节点：优先会话面板（[data-phase]）内，找不到再退全局查询。 */
+    const findComposer = (): Element | null => {
+      const panel = scroll.closest('[data-phase]')
+      const candidates = [
+        panel?.querySelector('[data-slot="conversation.composer.bar"]'),
+        panel?.querySelector('[data-slot="conversation.composer"]'),
+        document.querySelector('[data-slot="conversation.composer.bar"]'),
+        document.querySelector('[data-slot="conversation.composer"]'),
+      ]
+      return candidates.find((el): el is Element => el !== null && el.isConnected) ?? null
+    }
     const updateInset = (): void => {
-      const { right, width } = scroll.getBoundingClientRect()
+      const rect = scroll.getBoundingClientRect()
+      const { right, width } = rect
+      const composer = findComposer()
+      if (composer !== observedComposer) {
+        observedComposer = composer
+        if (composer !== null) observer.observe(composer, { box: 'border-box' })
+      }
+      // 轴条下边界：优先按输入区顶边量（composer 变高时跟着缩）；
+      // 找不到 composer 时退用滚动容器底边；都没有就不设置。
+      let railBottom: number | null = null
+      if (composer !== null) {
+        railBottom = Math.max(0, document.documentElement.clientHeight - composer.getBoundingClientRect().top)
+      } else if (width > 0) {
+        railBottom = Math.max(0, document.documentElement.clientHeight - rect.bottom)
+      }
+      if (railBottom !== null) {
+        root.style.setProperty('--tl-rail-bottom', `${railBottom}px`)
+      }
       if (width === 0) return
       const inset = Math.max(0, document.documentElement.clientWidth - right)
       root.style.setProperty('--tl-conversation-inset', `${inset}px`)
     }
-    updateInset()
     const observer = new ResizeObserver(updateInset)
     observer.observe(scroll, { box: 'border-box' })
+    updateInset()
     window.addEventListener('resize', updateInset)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', updateInset)
       root.style.removeProperty('--tl-conversation-inset')
+      root.style.removeProperty('--tl-rail-bottom')
     }
   }, [scope.scroll])
 

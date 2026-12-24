@@ -65,6 +65,10 @@
 .wrapper {
   position: fixed;
   top: 120px;
+  /* 底边由 TimelineRoot 测得输入区（composer）顶边到视口底边的距离写入
+     --tl-rail-bottom（原始像素，间距在此加 12px），整列被夹在标题与输入区
+     之间，不再侵入输入区；测量前退回 120px 默认值。 */
+  bottom: calc(var(--tl-rail-bottom, 120px) + 12px);
   right: calc(var(--tl-conversation-inset, 0px) + 22px);
   z-index: 15;
   display: flex;
@@ -131,7 +135,11 @@
 .bar {
   position: relative;
   width: 28px;
-  height: max(200px, calc(100vh - 120px - 120px));
+  /* 高度改由 .wrapper 的弹性布局决定（wrapper 已被 top/bottom 夹在标题与
+     输入区之间），不再用视口公式写死，避免侵入输入区。 */
+  flex: 1 1 auto;
+  min-height: 120px;
+  height: auto;
   display: flex;
   flex-direction: column;
   /* 轨道向左伸出图钉沟槽，右缘仍对齐轴条。 */
@@ -644,7 +652,11 @@
 /* ==== 问题列表面板（.ait-question-list-popup） ==== */
 .qlPopup {
   width: 250px;
-  height: max(200px, calc(100vh - 120px - 120px));
+  /* 与 .bar 同理：高度交给 .wrapper 弹性布局（--tl-rail-bottom 由
+     TimelineRoot 按输入区顶边实时测量写入），不再用视口公式写死。 */
+  flex: 1 1 auto;
+  min-height: 120px;
+  height: auto;
   background: #fff;
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 10px;

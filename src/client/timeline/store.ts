@@ -16,11 +16,12 @@ export interface TimelineState {
 
 /**
  * 声明时间轴 store（session 作用域实例化：persist key 自动带 sessionId 后缀）。
+ * 默认折叠隐藏，点右缘箭头展开；折叠态按会话持久化，之前手动展开过的会话保持展开。
  * @returns store handle，供 slot 注册处声明。
  */
 export function createTimelineStore() {
   return defineStore({
-    init: (): TimelineState => ({ collapsed: false }),
+    init: (): TimelineState => ({ collapsed: true }),
     persist: 'dsh.timeline',
     actions: {
       setCollapsed: (draft, collapsed: boolean) => { draft.collapsed = collapsed },
