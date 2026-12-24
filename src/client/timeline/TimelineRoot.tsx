@@ -242,10 +242,8 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
 
   const onToggleBtnLeave = useCallback(() => { tooltip.hide() }, [])
 
-  // 时间轴收起时关闭闪记面板（原 timeline-manager 折叠分支行为）。
-  useEffect(() => {
-    if (collapsed && notepad.isOpen()) notepad.close()
-  }, [collapsed])
+  // 注意：时间轴收起时不再关闭闪记面板——闪记独立存在，侧条收不收都不影响它
+  // （用户要求：收起侧条后打开的闪记仍保持打开）。
 
   // 闪记开关关闭时收起面板（原 notepad-toggle 关闭分支）。
   useEffect(() => {
