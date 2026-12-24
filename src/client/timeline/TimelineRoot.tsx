@@ -167,12 +167,14 @@ export function TimelineRoot({ scope, items, starred, pinned, running, collapsed
 
   // 打开问题列表或展开时间轴时立即拉取收藏/图钉的最新数据（多客户端同步：
   // 每次打开都先对齐服务端，采用后 bus 广播自动刷新列表；失败静默降级）。
+  // 问题清单缓存（questionLists）一并拉取：第二台设备打开会话时尽早拿到
+  // 第一台设备生成的清单，未加载也能秒出问题列表。
   const syncTriggerRef = useRef({ listOpen, collapsed })
   useEffect(() => {
     const prev = syncTriggerRef.current
     syncTriggerRef.current = { listOpen, collapsed }
     if ((listOpen && !prev.listOpen) || (!collapsed && prev.collapsed)) {
-      void pullNow(['starred', 'pins'])
+      void pullNow(['starred', 'pins', 'questionLists'])
     }
   }, [listOpen, collapsed])
 

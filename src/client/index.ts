@@ -89,7 +89,7 @@ export function apply(ctx: ClientContext): void {
 
   bindTheme(ctx)
   bindStorageSync(ctx)
-  // 服务端共享同步：收藏/图钉/闪记正文/提示词四键引导对账 + 轮询
+  // 服务端共享同步：收藏/图钉/闪记正文/提示词/问题清单缓存五键引导对账 + 轮询
   // （每 10s + 回前台）；宿主路由不可用时静默降级纯 localStorage。
   bootstrapServerSync(ctx)
   bindUpdateCheck(ctx)
